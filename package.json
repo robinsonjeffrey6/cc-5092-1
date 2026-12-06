@@ -1,0 +1,13 @@
+{
+  "name": "world-clock-shadow-door",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "World-clock shadow door simulation with analytic/fixed integration and verifiable saves",
+  "scripts": {
+    "test": "node test/engine.test.js && node test/saves.test.js",
+    "saves": "node tools/generate_saves.js",
+    "verify": "python3 -I tools/verify_saves.py saves/save-a-adaptive.json saves/save-b-fixed.json",
+    "serve": "node tools/serve.js"
+  }
+}

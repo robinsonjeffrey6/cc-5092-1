@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>世界钟影门</title>
+<style>
+  :root {
+    --bg: #0e1116;
+    --panel: #161b22;
+    --line: #2b333d;
+    --ink: #d8dee6;
+    --dim: #8a94a0;
+    --gold: #e0b341;
+    --lit: #ffd76a;
+    --slow: #3a6ea5;
+    --far: #4caf7d;
+    --bad: #e0604f;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 16px; background: var(--bg); color: var(--ink);
+    font: 14px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  h1 { font-size: 16px; margin: 0 0 12px; color: var(--gold); }
+  .layout { display: grid; grid-template-columns: minmax(420px, 1.4fr) minmax(320px, 1fr); gap: 14px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+  canvas { width: 100%; display: block; background: #0a0d11; border-radius: 8px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+  button, select, input {
+    background: #1d242d; color: var(--ink); border: 1px solid var(--line);
+    border-radius: 7px; padding: 7px 10px; font: inherit; cursor: pointer;
+  }
+  button:hover { border-color: var(--gold); }
+  button.primary { background: var(--gold); color: #1a1405; border-color: var(--gold); font-weight: 700; }
+  label { color: var(--dim); }
+  .stat { display: grid; grid-template-columns: 130px 1fr; gap: 4px 10px; margin-top: 8px; }
+  .stat b { color: var(--ink); font-weight: 600; }
+  .bar { height: 12px; background: #0a0d11; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .bar > i { display: block; height: 100%; background: linear-gradient(90deg, #c98a2b, var(--lit)); }
+  .verdict { padding: 10px; border-radius: 8px; margin-top: 10px; border: 1px solid var(--line); }
+  .verdict.good { border-color: var(--far); background: rgba(76,175,125,.12); }
+  .verdict.bad { border-color: var(--bad); background: rgba(224,96,79,.12); }
+  .log { max-height: 180px; overflow: auto; font-size: 12px; color: var(--dim); margin-top: 8px; }
+  .log div { padding: 1px 0; }
+  .keys { color: var(--dim); font-size: 12px; margin-top: 6px; }
+  .pill { display: inline-block; padding: 1px 7px; border-radius: 99px; border: 1px solid var(--line); }
+  .pill.on { color: #1a1405; background: var(--gold); border-color: var(--gold); }
+  a { color: var(--gold); }
+</style>
+</head>
+<body>
+<h1>世界钟 · 影门仿真</h1>
+<div class="layout">
+  <div>
+    <div class="panel">
+      <canvas id="scene" width="760" height="300"></canvas>
+      <div class="row">
+        <button id="run" class="primary">运行 / 重试</button>
+        <button id="step">单步</button>
+        <button id="replay">回放</button>
+        <button id="reset">复位</button>
+        <label>模式
+          <select id="mode">
+            <option value="adaptive">自适应（快进）</option>
+            <option value="fixed">固定步长 0.1s</option>
+          </select>
+        </label>
+        <label>近交会策略
+          <select id="strategy">
+            <option value="analytic">求相交时刻</option>
+            <option value="fine">缩短模拟步</option>
+          </select>
+        </label>
+      </div>
+      <div class="row">
+        <label>更换齿比
+          <select id="gear"></select>
+        </label>
+        <button id="retryGear">换齿比后立刻重试</button>
+        <span class="keys">键盘：→/← 移动，空格 按住推盘，S 单步</span>
+      </div>
+    </div>
+
+    <div class="panel" style="margin-top:14px">
+      <strong>墙上光带记录（实测亮 / 暗）</strong>
+      <canvas id="wall" width="760" height="70" style="margin-top:8px"></canvas>
+      <div class="stat">
+        <b>反算通光时长</b><span id="litDur">—</span>
+        <b>亮带数 / 分辨率</b><span id="bandInfo">—</span>
+      </div>
+    </div>
+  </div>
+
+  <div>
+    <div class="panel">
+      <strong>机构状态</strong>
+      <div class="stat">
+        <b>时刻</b><span id="clock">0.00 s</span>
+        <b>塔顶镜角 α</b><span id="aAng">—</span>
+        <b>门前盘角 β</b><span id="bAng">—</span>
+        <b>两缝相位差</b><span id="rel">—</span>
+        <b>锁芯能量</b>
+        <span><span class="bar" style="display:inline-block;width:160px;vertical-align:middle"><i id="energyBar"></i></span> <span id="energy"></span></span>
+        <b>门闩</b><span id="bolt">—</span>
+        <b>角色位置 / 侧</b><span id="pos">—</span>
+        <b>推盘</b><span id="pushState" class="pill">未推</span>
+      </div>
+      <div id="verdict" class="verdict" style="display:none"></div>
+    </div>
+
+    <div class="panel" style="margin-top:14px">
+      <strong>求解器 / 事件日志</strong>
+      <div id="log" class="log"></div>
+    </div>
+
+    <div class="panel" style="margin-top:14px">
+      <strong>存档</strong>
+      <div class="row">
+        <button id="loadA">载入 A（中段相交）</button>
+        <button id="loadB">载入 B（仅端点）</button>
+        <button id="export">导出当前局 JSON</button>
+      </div>
+      <div class="keys" id="saveInfo"></div>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="./src/ui.js"></script>
+</body>
+</html>
